@@ -10,10 +10,16 @@ const refs = new Map<CanvasTex, number>();
 
 /**
  * Textura de canvas ligada al ciclo de vida del componente. Con `refreshMs` se repinta periódicamente
- * (pantallas con hora) y no se comparte. Se libera al desmontar.
+ * (pantallas con hora) y no se comparte. Con `repaintOn` se repinta cuando lo pide quien lo suscribe (capturas que
+ * acaban de llegar, código que se está tecleando); ha de ser una función estable. Se libera al desmontar.
  */
-export function useCanvasTexture(w: number, h: number, draw: Draw, opts: { tileX?: number; tileY?: number; color?: boolean; refreshMs?: number } = {}) {
-  const { tileX, tileY, color, refreshMs } = opts;
+export function useCanvasTexture(
+  w: number,
+  h: number,
+  draw: Draw,
+  opts: { tileX?: number; tileY?: number; color?: boolean; refreshMs?: number; repaintOn?: (paint: () => void) => () => void } = {},
+) {
+  const { tileX, tileY, color, refreshMs, repaintOn } = opts;
   const key = `${w}|${h}|${tileX}|${tileY}|${color}`;
   const made = useMemo(() => {
     const create = () => canvasTexture(w, h, draw, { tile: tileX ? [tileX, tileY ?? 1] : undefined, color });
@@ -29,8 +35,10 @@ export function useCanvasTexture(w: number, h: number, draw: Draw, opts: { tileX
     refs.set(made, (refs.get(made) ?? 0) + 1);
     if (!refreshMs) shared.get(draw)?.set(key, made);
     const id = refreshMs ? window.setInterval(made.paint, refreshMs) : 0;
+    const off = repaintOn?.(made.paint);
     return () => {
       window.clearInterval(id);
+      off?.();
       const left = (refs.get(made) ?? 1) - 1;
       if (left > 0) {
         refs.set(made, left);
@@ -40,7 +48,7 @@ export function useCanvasTexture(w: number, h: number, draw: Draw, opts: { tileX
       made.tex.dispose();
       if (shared.get(draw)?.get(key) === made) shared.get(draw)?.delete(key);
     };
-  }, [made, refreshMs, draw, key]);
+  }, [made, refreshMs, repaintOn, draw, key]);
 
   return made.tex;
 }

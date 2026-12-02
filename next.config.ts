@@ -1,11 +1,8 @@
 import type { NextConfig } from "next";
 
-const basePath = process.env.NODE_ENV === "production" ? "/portfolio" : "";
-
+// Servido en la raíz de escritorio.alonsovine.com: sin basePath
 const nextConfig: NextConfig = {
   output: "export",
-  basePath,
-  assetPrefix: basePath,
   images: { unoptimized: true },
   trailingSlash: true,
   reactCompiler: true,
@@ -18,9 +15,6 @@ const nextConfig: NextConfig = {
         as: "*.css",
       },
     },
-  },
-  env: {
-    NEXT_PUBLIC_BASE_PATH: basePath,
   },
 };
 

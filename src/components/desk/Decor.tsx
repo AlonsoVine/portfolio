@@ -330,7 +330,7 @@ export function WallCalendar({ t, position, lang }: { t: DeskCopy; position: Vec
   );
 }
 
-const MAP_URL = `${process.env.NEXT_PUBLIC_BASE_PATH || ""}/desk/mapa.webp`;
+const MAP_URL = "/desk/mapa.webp";
 
 /** Cuadro enmarcado con el mapa de la Tierra Media: marco de nogal, paspartú y cristal. */
 export function MapFrame({ position, rotation, scale = 1 }: { position: Vec3; rotation?: Vec3; scale?: number }) {

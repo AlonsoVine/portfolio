@@ -1,9 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { AdditiveBlending, BackSide, ExtrudeGeometry, type Object3D, PlaneGeometry, Shape } from "three";
+import { AdditiveBlending, BackSide, ExtrudeGeometry, type Object3D, PlaneGeometry, Shape, type Texture } from "three";
 import { AMBER, hdr } from "./palette";
-import { drawCv, drawGames, drawLaptopDeck, drawNote, drawProjects, drawSoftDot, type DeskCopy } from "./screens";
+import type { ThreeEvent } from "@react-three/fiber";
+import { CODE, EDITOR_FILE, getTyped, subscribeTyped, typeCode } from "./editor";
+import { showHover, useHoverable } from "./interact";
+import { drawEditor, drawGames, drawLaptopDeck, drawNote, drawProjects, drawSoftDot, drawWebPortfolio, PROJECT_CARDS, whenShots, type DeskCopy } from "./screens";
 import { RoundedBox } from "./primitives";
 import { useCanvasTexture } from "./useCanvasTexture";
 
@@ -71,9 +74,40 @@ function arcPanel(r: number, thickness: number, theta: number, height: number) {
 
 const UW = { w: 0.8, h: 0.34, r: 1.1, y: 0.31 };
 
+const openTab = (url: string) => window.open(url, "_blank", "noopener,noreferrer");
+
+// Funciones estables: el hook de texturas se suscribe una vez
+const drawCode = drawEditor(CODE, EDITOR_FILE, getTyped);
+const portfolioReady = whenShots("portfolio");
+const gameReady = whenShots("invaders");
+const projectsReady = whenShots("liberty", "prensa");
+
+/** Trozo de la pantalla curva: de `from` a `to`, en fracciones del ancho de izquierda a derecha. */
+function CurvedPanel({ from, to, map, ...events }: { from: number; to: number; map: Texture } & ReturnType<typeof useHoverable>) {
+  const theta = UW.w / UW.r;
+  const start = Math.PI - theta / 2 + theta * from;
+  const len = theta * (to - from);
+  return (
+    <>
+      {/* La escala negativa invierte la U del interior del cilindro para que el texto no salga en espejo */}
+      <mesh scale={[-1, 1, 1]} {...events}>
+        <cylinderGeometry args={[UW.r - 0.005, UW.r - 0.005, UW.h, Math.ceil(96 * (to - from)), 1, true, start, len]} />
+        <meshBasicMaterial map={map} color={SCREEN} side={BackSide} toneMapped={false} />
+      </mesh>
+      <mesh scale={[-1, 1, 1]}>
+        <cylinderGeometry args={[UW.r - 0.0058, UW.r - 0.0058, UW.h, Math.ceil(96 * (to - from)), 1, true, start, len]} />
+        <meshStandardMaterial {...GLASS_PROPS} side={BackSide} />
+      </mesh>
+    </>
+  );
+}
+
+/** Ultrawide partida: un tercio de editor que se escribe con el teclado y dos tercios con el portfolio en vivo. */
 export function Ultrawide({ t, position }: { t: DeskCopy } & Placed) {
-  const draw = useMemo(() => drawCv(t), [t]);
-  const map = useCanvasTexture(2048, 870, draw);
+  const code = useCanvasTexture(683, 870, drawCode, { repaintOn: subscribeTyped });
+  const web = useCanvasTexture(1365, 870, drawWebPortfolio, { repaintOn: portfolioReady });
+  const typing = useHoverable(t.interact.keys, typeCode);
+  const portfolio = useHoverable(t.interact.portfolio, () => openTab("https://alonsovine.com/"));
   const theta = UW.w / UW.r;
   const shell = useMemo(() => arcPanel(UW.r, 0.02, theta + 0.022, UW.h + 0.016), [theta]);
   return (
@@ -82,15 +116,8 @@ export function Ultrawide({ t, position }: { t: DeskCopy } & Placed) {
         <mesh geometry={shell} castShadow receiveShadow>
           <meshStandardMaterial {...BLACK_GLOSS} />
         </mesh>
-        {/* La escala negativa invierte la U del interior del cilindro para que el texto no salga en espejo */}
-        <mesh scale={[-1, 1, 1]}>
-          <cylinderGeometry args={[UW.r - 0.005, UW.r - 0.005, UW.h, 96, 1, true, Math.PI - theta / 2, theta]} />
-          <meshBasicMaterial map={map} color={SCREEN} side={BackSide} toneMapped={false} />
-        </mesh>
-        <mesh scale={[-1, 1, 1]}>
-          <cylinderGeometry args={[UW.r - 0.0058, UW.r - 0.0058, UW.h, 96, 1, true, Math.PI - theta / 2, theta]} />
-          <meshStandardMaterial {...GLASS_PROPS} side={BackSide} />
-        </mesh>
+        <CurvedPanel from={0} to={1 / 3} map={code} {...typing} />
+        <CurvedPanel from={1 / 3} to={1} map={web} {...portfolio} />
         <RoundedBox args={[0.34, 0.2, 0.06]} radius={0.025} position={[0, -0.01, -UW.r - 0.05]} castShadow>
           <meshStandardMaterial {...SHELL} />
         </RoundedBox>
@@ -121,8 +148,8 @@ const ALU = { color: "#5d6168", roughness: 0.3, metalness: 0.7, envMapIntensity:
 const ZENBOOK = { color: "#1b2131", roughness: 0.38, metalness: 0.55 } as const;
 
 export function Laptop({ t, position, rotation }: { t: DeskCopy } & Placed) {
-  const draw = useMemo(() => drawGames(t), [t]);
-  const map = useCanvasTexture(1024, 632, draw);
+  const map = useCanvasTexture(1024, 632, drawGames, { repaintOn: gameReady });
+  const play = useHoverable(t.interact.game, () => openTab("https://spaceinvaders.alonsovine.com/"));
   const deckDraw = useMemo(() => drawLaptopDeck(t.keyLegends), [t]);
   const deck = useCanvasTexture(1536, 1030, deckDraw);
   const dot = useCanvasTexture(128, 128, drawSoftDot);
@@ -185,7 +212,7 @@ export function Laptop({ t, position, rotation }: { t: DeskCopy } & Placed) {
                 <planeGeometry args={[0.312, 0.197]} />
                 <meshStandardMaterial {...BLACK_GLOSS} />
               </mesh>
-              <mesh position={[0, 0.003, 0.0038]}>
+              <mesh position={[0, 0.003, 0.0038]} {...play}>
                 <planeGeometry args={[0.3, 0.185]} />
                 <meshBasicMaterial map={map} color={SCREEN} toneMapped={false} />
               </mesh>
@@ -203,7 +230,21 @@ const SILVER = { color: "#c7cad1", roughness: 0.3, metalness: 0.8 } as const;
 
 export function SideMonitor({ t, position, rotation }: { t: DeskCopy } & Placed) {
   const draw = useMemo(() => drawProjects(t), [t]);
-  const map = useCanvasTexture(1024, 560, draw);
+  const map = useCanvasTexture(1024, 560, draw, { repaintOn: projectsReady });
+  const cardAt = (e: ThreeEvent<PointerEvent | MouseEvent>) => {
+    if (!e.uv) return null;
+    const x = e.uv.x;
+    const y = 1 - e.uv.y;
+    return (Object.keys(PROJECT_CARDS) as (keyof typeof PROJECT_CARDS)[]).find((k) => {
+      const [x0, y0, x1, y1] = PROJECT_CARDS[k];
+      return x >= x0 && x <= x1 && y >= y0 && y <= y1;
+    });
+  };
+  const point = (e: ThreeEvent<PointerEvent>) => {
+    e.stopPropagation();
+    const id = cardAt(e);
+    showHover(id ? t.interact[id] : null);
+  };
   // El objetivo del foco tiene que estar en la escena para que su posición cuente
   const [lampTarget, setLampTarget] = useState<Object3D | null>(null);
   return (
@@ -222,7 +263,17 @@ export function SideMonitor({ t, position, rotation }: { t: DeskCopy } & Placed)
           <circleGeometry args={[0.005, 20]} />
           <meshStandardMaterial color="#5b5e66" metalness={0.8} roughness={0.3} />
         </mesh>
-        <mesh position={[0, 0.006, 0.0085]}>
+        <mesh
+          position={[0, 0.006, 0.0085]}
+          onPointerOver={point}
+          onPointerMove={point}
+          onPointerOut={() => showHover(null)}
+          onClick={(e) => {
+            e.stopPropagation();
+            const id = cardAt(e);
+            if (id) openTab(`https://${id}.alonsovine.com/`);
+          }}
+        >
           <planeGeometry args={[0.536, 0.296]} />
           <meshBasicMaterial map={map} color={SCREEN} toneMapped={false} />
         </mesh>

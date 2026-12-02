@@ -1,6 +1,7 @@
 "use client";
 
 import type { ThreeEvent } from "@react-three/fiber";
+import { tick } from "./sfx";
 
 /**
  * Estado compartido del puntero sobre los objetos del escritorio: qué hará un clic donde está el ratón.
@@ -19,8 +20,10 @@ export const subscribeHover = (l: Listener) => {
 export const getHover = () => current;
 export const getServerHover = () => null;
 
-export function showHover(label: string | null) {
+/** Cambia lo que anuncia el cursor; al entrar en algo nuevo suena un tic (o el sonido que traiga el objeto). */
+export function showHover(label: string | null, sound: () => void = tick) {
   if (current === label) return;
+  if (label) sound();
   current = label;
   listeners.forEach((l) => l());
 }
@@ -29,11 +32,11 @@ export function showHover(label: string | null) {
  * Props de puntero de un objeto pulsable: anuncia su acción al cursor y la ejecuta al hacer clic.
  * Es un hook solo de nombre: así el compilador de React sabe que los callbacks no corren al renderizar.
  */
-export function useHoverable(label: string, onClick?: (e: ThreeEvent<MouseEvent>) => void, onEnter?: () => void) {
+export function useHoverable(label: string, onClick?: (e: ThreeEvent<MouseEvent>) => void, onEnter?: () => void, sound?: () => void) {
   return {
     onPointerOver: (e: ThreeEvent<PointerEvent>) => {
       e.stopPropagation();
-      showHover(label);
+      showHover(label, sound);
       onEnter?.();
     },
     onPointerOut: () => showHover(null),

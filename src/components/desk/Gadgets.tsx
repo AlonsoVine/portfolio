@@ -118,7 +118,7 @@ export function Phone({ t, lang, position, rotation }: { t: DeskCopy; lang: stri
   );
 }
 
-const PHOTO_URL = `${process.env.NEXT_PUBLIC_BASE_PATH || ""}/desk/tablet-retrato.webp`;
+const PHOTO_URL = "/desk/tablet-retrato.webp";
 const SCREEN_W = 0.158;
 const SCREEN_H = 0.236;
 const PHOTO_H = SCREEN_W * (781 / 640);

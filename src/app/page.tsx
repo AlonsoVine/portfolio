@@ -1,9 +1,9 @@
-import { HomeContent } from "@/components/hero/HomeContent";
+import { DeskContent } from "@/components/desk/DeskContent";
 
 export default function Home() {
   return (
     <main>
-      <HomeContent />
+      <DeskContent />
     </main>
   );
 }

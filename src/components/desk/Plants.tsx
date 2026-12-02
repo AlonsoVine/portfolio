@@ -44,7 +44,7 @@ import { RoundedBox } from "./primitives";
 import { drawNoise, drawPothosLeaf, drawSnakeLeaf, drawSoftDot, type Draw } from "./screens";
 import { Steam, type SteamDrive } from "./Steam";
 import { useHoverable } from "./interact";
-import { blow } from "./sfx";
+import { blow, rustle as leafSound } from "./sfx";
 import type { DeskCopy } from "./screens";
 import { useCanvasTexture } from "./useCanvasTexture";
 
@@ -593,7 +593,19 @@ export function Sway({ label, position, stiffness = 26, calm = false, children }
     s.current.vz += Math.sin(a) * k * 0.4;
     s.current.energy = Math.min(1, s.current.energy + k * 0.8);
   };
-  const hover = useHoverable(label, () => push(0.55), () => push(0.22));
+  // Al rozarla se mueve y suenan las hojas; con un clic, más fuerte. El tic de siempre lo sustituye el susurro
+  const hover = useHoverable(
+    label,
+    () => {
+      push(0.55);
+      leafSound(1.3);
+    },
+    () => {
+      push(0.32);
+      leafSound();
+    },
+    () => undefined,
+  );
   useFrame(({ gl }, delta) => {
     const m = s.current;
     const node = g.current;

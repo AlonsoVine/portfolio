@@ -18,6 +18,69 @@ function audio() {
   return { ac: ctx, out: master as GainNode };
 }
 
+// Pasar el ratón no cuenta como gesto: el audio se despierta con el primer clic o tecla en cualquier sitio,
+// y desde ahí ya pueden sonar los roces
+if (typeof window !== "undefined") {
+  const wake = () => {
+    audio();
+    window.removeEventListener("pointerdown", wake);
+    window.removeEventListener("keydown", wake);
+  };
+  window.addEventListener("pointerdown", wake);
+  window.addEventListener("keydown", wake);
+}
+
+/** Solo suena si el audio ya está despierto: nunca crea el contexto por un simple paso del ratón. */
+function awake() {
+  return ctx?.state === "running" ? audio() : null;
+}
+
+let lastTick = 0;
+
+/** Tic suave al pasar sobre algo que se puede tocar: un pulso agudo muy corto, casi un roce de cristal. */
+export function tick() {
+  const a = awake();
+  if (!a || a.ac.currentTime - lastTick < 0.08) return;
+  lastTick = a.ac.currentTime;
+  const { ac, out } = a;
+  const o = ac.createOscillator();
+  const g = ac.createGain();
+  const t = ac.currentTime;
+  o.type = "sine";
+  o.frequency.setValueAtTime(2300, t);
+  o.frequency.exponentialRampToValueAtTime(1500, t + 0.05);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.05, t + 0.004);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
+  o.connect(g);
+  g.connect(out);
+  o.start(t);
+  o.stop(t + 0.07);
+}
+
+/** Hojas que se rozan: ruido brillante a ráfagas cortas, como un manojo de hojas que se mueve. */
+export function rustle(strength = 1) {
+  const a = awake();
+  if (!a) return;
+  const { ac } = a;
+  const f = ac.createBiquadFilter();
+  f.type = "bandpass";
+  f.frequency.value = 3800 + Math.random() * 1500;
+  f.Q.value = 0.9;
+  const buf = noiseBuffer(ac, 0.45);
+  const d = buf.getChannelData(0);
+  const sr = ac.sampleRate;
+  const phase = Math.random() * 10;
+  for (let i = 0; i < d.length; i += 1) {
+    const p = i / d.length;
+    const env = Math.sin(Math.PI * Math.min(1, p * 1.4)) ** 2;
+    // Cada hoja es un chasquido: el ruido va a golpes irregulares
+    const grain = 0.35 + 0.65 * Math.max(0, Math.sin((i / sr) * 70 + phase + 3 * Math.sin((i / sr) * 23)));
+    d[i] *= env * grain;
+  }
+  play(buf, 0.16 * strength, f);
+}
+
 function noiseBuffer(ac: AudioContext, seconds: number) {
   const buf = ac.createBuffer(1, Math.ceil(ac.sampleRate * seconds), ac.sampleRate);
   const d = buf.getChannelData(0);

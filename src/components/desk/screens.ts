@@ -114,226 +114,188 @@ function rng(seed: number) {
 
 /* ---------- pantallas ---------- */
 
-const TOKENS = [ICE, AMBER, VIOLET, MAGENTA, "#c9d4e5", "#56627a"];
+/* ---------- webs reales: capturas de las páginas a las que llevan las pantallas ---------- */
 
-function codeLines(ctx: CanvasRenderingContext2D, f: Fonts, x: number, y: number, w: number, lines: number, lh: number, seed: number) {
-  const r = rng(seed);
-  for (let i = 0; i < lines; i += 1) {
-    text(ctx, String(i + 1).padStart(2, " "), x, y + i * lh, mono(f, lh * 0.5), "#34405a");
-    let cx = x + lh * 1.6 + (i % 4 === 0 ? 0 : Math.floor(r() * 3) * lh * 0.9);
-    const n = 2 + Math.floor(r() * 4);
-    for (let j = 0; j < n && cx < x + w; j += 1) {
-      const seg = lh * (1.2 + r() * 4.2);
-      ctx.fillStyle = withAlpha(TOKENS[Math.floor(r() * TOKENS.length)], 0.85);
-      rrect(ctx, cx, y + i * lh - lh * 0.42, seg, lh * 0.34, lh * 0.1);
-      ctx.fill();
-      cx += seg + lh * 0.45;
-    }
+const shots = new Map<string, HTMLImageElement>();
+
+/** Captura de una web servida desde public/desk; se pide una vez y se comparte entre pantallas. */
+function webShot(name: string) {
+  let img = shots.get(name);
+  if (!img) {
+    img = new Image();
+    img.decoding = "async";
+    img.src = `/desk/web-${name}.webp`;
+    shots.set(name, img);
   }
+  return img;
 }
 
-export const drawCv =
-  (t: DeskCopy): Draw =>
+/** Suscripción para useCanvasTexture: repinta la pantalla cuando han llegado sus capturas. */
+export const whenShots =
+  (...names: string[]) =>
+  (paint: () => void) => {
+    let live = true;
+    void Promise.all(names.map((n) => webShot(n).decode().catch(() => undefined))).then(() => live && paint());
+    return () => {
+      live = false;
+    };
+  };
+
+function drawShot(ctx: CanvasRenderingContext2D, name: string, x: number, y: number, w: number, h: number) {
+  const img = webShot(name);
+  ctx.fillStyle = "#0c0d12";
+  ctx.fillRect(x, y, w, h);
+  if (!img.complete || !img.naturalWidth) return;
+  // Ancho completo y recorte por abajo, como una ventana de navegador que no cabe entera
+  const sh = Math.min(img.naturalHeight, (h / w) * img.naturalWidth);
+  ctx.drawImage(img, 0, 0, img.naturalWidth, sh, x, y, w, (sh / img.naturalWidth) * w);
+}
+
+/** Barra de navegador: tres puntos, candado y dirección. */
+function browserBar(ctx: CanvasRenderingContext2D, f: Fonts, x: number, y: number, w: number, h: number, url: string) {
+  ctx.fillStyle = "#1a1c23";
+  ctx.fillRect(x, y, w, h);
+  ["#ff5f57", "#febc2e", "#28c840"].forEach((c, i) => {
+    ctx.fillStyle = c;
+    ctx.beginPath();
+    ctx.arc(x + h * 0.45 + i * h * 0.42, y + h / 2, h * 0.13, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  const px = x + h * 1.75;
+  const pw = Math.min(w - h * 2.2, w * 0.62);
+  ctx.fillStyle = "#0e0f14";
+  rrect(ctx, px, y + h * 0.2, pw, h * 0.6, h * 0.3);
+  ctx.fill();
+  const size = Math.round(h * 0.34);
+  text(ctx, "🔒", px + h * 0.28, y + h * 0.63, mono(f, size * 0.8), "#8f96a8");
+  text(ctx, url, px + h * 0.75, y + h * 0.63, mono(f, size), "#d6dbe8");
+}
+
+/** Mitad derecha de la ultrawide: el portfolio en un navegador. */
+export const drawWebPortfolio: Draw = (ctx, w, h, f) => {
+  const bar = 54;
+  browserBar(ctx, f, 0, 0, w, bar, "alonsovine.com");
+  drawShot(ctx, "portfolio", 0, bar, w, h - bar);
+  // Junta con el editor: una línea oscura en el borde izquierdo
+  ctx.fillStyle = "#05060a";
+  ctx.fillRect(0, 0, 4, h);
+};
+
+const KEYWORDS = /^(import|from|export|default|function|const|let|return|if|throw|new|await|async|type)$/;
+
+/** Colorea una línea de código como lo haría el editor: palabras clave, cadenas, etiquetas y comentarios. */
+function codeLine(ctx: CanvasRenderingContext2D, line: string, x: number, y: number, cw: number) {
+  const re = /(\/\/.*$)|("[^"]*"?|`[^`]*`?)|(<\/?[A-Z]\w*)|(\b\d+(?:\.\d+)?\b)|(\b\w+\b)|(\s+)|(.)/g;
+  let cx = x;
+  for (const m of line.matchAll(re)) {
+    const s = m[0];
+    let color = "#c9d4e5";
+    if (m[1]) color = "#56627a";
+    else if (m[2]) color = AMBER;
+    else if (m[3]) color = ICE;
+    else if (m[4]) color = MINT;
+    else if (m[5] && KEYWORDS.test(s)) color = VIOLET;
+    else if (m[5] && /^[A-Z]/.test(s)) color = "#8fd3ff";
+    else if (m[7] && /[{}()[\]]/.test(s)) color = "#e0b0ff";
+    ctx.fillStyle = color;
+    ctx.fillText(s, cx, y);
+    cx += s.length * cw;
+  }
+  return cx;
+}
+
+/** Tercio izquierdo de la ultrawide: el editor con el código que va saliendo al teclear. */
+export const drawEditor =
+  (code: string, file: string, typed: () => number): Draw =>
   (ctx, w, h, f) => {
     ctx.fillStyle = vgrad(ctx, h, ["#0c1422", "#070b14"]);
     ctx.fillRect(0, 0, w, h);
-    glow(ctx, w * 0.42, h * 0.3, w * 0.35, ICE, 0.1);
-    glow(ctx, w * 0.85, h * 0.85, w * 0.25, VIOLET, 0.08);
-
-    // Barra de actividad y explorador
-    ctx.fillStyle = "#080d17";
-    ctx.fillRect(0, 0, w * 0.035, h);
-    for (let i = 0; i < 5; i += 1) {
-      ctx.fillStyle = i === 0 ? ICE : "#2a3650";
-      rrect(ctx, w * 0.011, h * (0.1 + i * 0.09), w * 0.013, w * 0.013, 6);
-      ctx.fill();
-    }
+    glow(ctx, w * 0.5, h * 0.35, w * 0.7, ICE, 0.07);
+    // Pestaña del fichero
+    const bar = 54;
     ctx.fillStyle = "#0a101c";
-    ctx.fillRect(w * 0.035, 0, w * 0.13, h);
-    text(ctx, "PORTFOLIO", w * 0.045, h * 0.07, mono(f, 17), "#5b6a86", { spacing: 3 });
-    const files = t.screens.cvFiles;
-    files.forEach((name, i) =>
-      text(ctx, name, w * 0.055, h * (0.14 + i * 0.055), mono(f, 19), i === 3 ? ICE : "#7d8aa3"),
-    );
-    ctx.fillStyle = withAlpha(ICE, 0.12);
-    ctx.fillRect(w * 0.035, h * (0.14 + 3 * 0.055) - 22, w * 0.13, 32);
+    ctx.fillRect(0, 0, w, bar);
+    ctx.fillStyle = "#0c1422";
+    ctx.fillRect(0, 0, w * 0.5, bar);
+    ctx.fillStyle = ICE;
+    ctx.fillRect(0, 0, w * 0.5, 4);
+    text(ctx, file, 26, bar * 0.64, mono(f, 20), "#dce9ff");
 
-    // Pestañas
-    ctx.fillStyle = "#0a101c";
-    ctx.fillRect(w * 0.165, 0, w, h * 0.065);
-    [files[3], files[0], files[2]].forEach((tab, i) => {
-      const x = w * (0.165 + i * 0.09);
-      if (i === 0) {
-        ctx.fillStyle = "#0c1422";
-        ctx.fillRect(x, 0, w * 0.09, h * 0.065);
-        ctx.fillStyle = ICE;
-        ctx.fillRect(x, 0, w * 0.09, 4);
-      }
-      text(ctx, tab, x + w * 0.014, h * 0.043, mono(f, 18), i === 0 ? "#dce9ff" : "#5b6a86");
+    const lh = 31;
+    const top = bar + 40;
+    const rows = Math.floor((h - top - 40) / lh);
+    const lines = code.slice(0, typed()).split("\n");
+    const first = Math.max(0, lines.length - rows);
+    ctx.font = mono(f, 19);
+    const cw = ctx.measureText("M").width;
+    const gx = 64;
+    let end = { x: gx, y: top };
+    lines.slice(first).forEach((line, i) => {
+      const y = top + i * lh;
+      text(ctx, String(first + i + 1).padStart(2, " "), 14, y, mono(f, 17), "#34405a");
+      ctx.font = mono(f, 19);
+      end = { x: codeLine(ctx, line, gx, y, cw), y };
     });
-
-    // Cabecera del documento
-    const x0 = w * 0.2;
-    text(ctx, `// 002 — ${t.screens.cv.toUpperCase()}`, x0, h * 0.16, mono(f, 22), "#5b6a86", { spacing: 4 });
-    text(ctx, "ALONSO VIÑÉ", x0, h * 0.33, display(f, 104, 800), hgrad(ctx, x0, x0 + w * 0.42, [ICE, "#e4f6ff"]), {
-      glow: 30,
-      spacing: 2,
-    });
-    text(ctx, t.screens.cvRole, x0, h * 0.405, mono(f, 28), AMBER, { spacing: 6 });
-    text(ctx, t.screens.cvDetail, x0, h * 0.46, mono(f, 22), "#8a98b2", { spacing: 3 });
-    codeLines(ctx, f, x0, h * 0.56, w * 0.36, 9, 34, 7);
-
-    // Línea temporal de experiencia
-    const tx = w * 0.64;
-    ctx.fillStyle = "#0b1220";
-    rrect(ctx, tx - 30, h * 0.12, w * 0.33, h * 0.74, 18);
-    ctx.fill();
-    ctx.strokeStyle = "#1c2840";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    text(ctx, t.screens.cvTimeline, tx, h * 0.19, mono(f, 20), "#5b6a86", { spacing: 4 });
-    ctx.fillStyle = "#1f2b44";
-    ctx.fillRect(tx + 9, h * 0.24, 3, h * 0.56);
-    const stops = [ICE, VIOLET, AMBER, MAGENTA];
-    const r = rng(3);
-    stops.forEach((c, i) => {
-      const y = h * (0.27 + i * 0.145);
-      ctx.fillStyle = c;
-      ctx.shadowColor = c;
-      ctx.shadowBlur = 16;
-      ctx.beginPath();
-      ctx.arc(tx + 10, y, 9, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.shadowBlur = 0;
-      ctx.fillStyle = "#c9d4e5";
-      rrect(ctx, tx + 40, y - 14, w * (0.1 + r() * 0.08), 14, 5);
-      ctx.fill();
-      ctx.fillStyle = "#3a4762";
-      rrect(ctx, tx + 40, y + 10, w * (0.16 + r() * 0.08), 10, 4);
-      ctx.fill();
-      rrect(ctx, tx + 40, y + 30, w * (0.08 + r() * 0.1), 10, 4);
-      ctx.fill();
-    });
+    // Cursor de bloque tras la última letra
+    ctx.fillStyle = ICE;
+    ctx.shadowColor = ICE;
+    ctx.shadowBlur = 10;
+    ctx.fillRect(end.x + 2, end.y - lh * 0.62, cw * 0.9, lh * 0.75);
+    ctx.shadowBlur = 0;
 
     // Barra de estado
     ctx.fillStyle = hgrad(ctx, 0, w, [VIOLET, "#5a49c9"]);
     ctx.fillRect(0, h - 30, w, 30);
-    text(ctx, "⎇ main   ✓ 0   UTF-8   TypeScript React", 20, h - 9, mono(f, 17), "#f1eeff");
+    text(ctx, `⎇ main   Ln ${lines.length}   TypeScript React`, 20, h - 9, mono(f, 17), "#f1eeff");
   };
 
-const INVADERS = [
-  ["00100000100", "00010001000", "00111111100", "01101110110", "11111111111", "10111111101", "10100000101", "00011011000"],
-  ["00011111000", "01111111110", "11111111111", "11100100111", "11111111111", "00011011000", "00110001100", "11000000011"],
-];
+/** Portátil: Space Invaders a pantalla completa, con su dirección abajo. */
+export const drawGames: Draw = (ctx, w, h, f) => {
+  drawShot(ctx, "invaders", 0, 0, w, h);
+  const g = ctx.createLinearGradient(0, h * 0.82, 0, h);
+  g.addColorStop(0, "rgba(0,0,0,0)");
+  g.addColorStop(1, "rgba(0,0,0,0.75)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, h * 0.82, w, h * 0.18);
+  text(ctx, "spaceinvaders.alonsovine.com  ↗", w / 2, h * 0.955, mono(f, 22, 500), MINT, { align: "center", spacing: 2, glow: 10 });
+};
 
-export const drawGames =
-  (t: DeskCopy): Draw =>
-  (ctx, w, h, f) => {
-    ctx.fillStyle = vgrad(ctx, h, ["#0b0520", "#2a0a3d", "#120320"]);
-    ctx.fillRect(0, 0, w, h);
-    // Sol synthwave con franjas
-    const sx = w / 2;
-    const sy = h * 0.6;
-    const sr = h * 0.3;
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(sx, sy, sr, Math.PI, 0);
-    ctx.clip();
-    ctx.fillStyle = vgrad(ctx, h, [AMBER, AMBER, MAGENTA, MAGENTA]);
-    ctx.fillRect(sx - sr, sy - sr, sr * 2, sr);
-    ctx.fillStyle = "#1a0630";
-    for (let i = 0; i < 6; i += 1) ctx.fillRect(sx - sr, sy - sr * 0.55 + i * i * 4 + i * 10, sr * 2, 3 + i * 1.6);
-    ctx.restore();
-    glow(ctx, sx, sy - sr * 0.4, sr * 1.6, MAGENTA, 0.25);
-    // Suelo en perspectiva
-    ctx.fillStyle = "#0d0218";
-    ctx.fillRect(0, sy, w, h - sy);
-    ctx.strokeStyle = withAlpha(MAGENTA, 0.75);
-    ctx.lineWidth = 2;
-    for (let i = -12; i <= 12; i += 1) {
-      ctx.beginPath();
-      ctx.moveTo(sx + i * 18, sy);
-      ctx.lineTo(sx + i * 140, h);
-      ctx.stroke();
-    }
-    for (let i = 0; i < 8; i += 1) {
-      const y = sy + Math.pow(i / 7, 2) * (h - sy);
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(w, y);
-      ctx.stroke();
-    }
-    // Invasores
-    const px = 6;
-    for (let col = 0; col < 7; col += 1) {
-      const shape = INVADERS[col % 2];
-      const ox = w * 0.13 + col * w * 0.11;
-      const oy = h * 0.07 + (col % 2) * 14;
-      ctx.fillStyle = col % 3 === 0 ? MINT : ICE;
-      ctx.shadowColor = ctx.fillStyle as string;
-      ctx.shadowBlur = 10;
-      shape.forEach((line, y) => [...line].forEach((bit, x) => bit === "1" && ctx.fillRect(ox + x * px, oy + y * px, px, px)));
-    }
-    ctx.shadowBlur = 0;
-    text(ctx, t.screens.games.toUpperCase(), sx, h * 0.47, display(f, 118, 900), "#fff4e6", {
-      glow: 24,
-      align: "center",
-      spacing: 6,
-    });
-    text(ctx, t.screens.gamesDetail, sx, h * 0.53, mono(f, 22), "#ffd7f0", { align: "center", spacing: 4 });
-    text(ctx, t.screens.pressStart, sx, h * 0.9, mono(f, 24, 500), MINT, { align: "center", spacing: 8, glow: 12 });
-  };
+/** Zonas de las dos tarjetas del monitor de proyectos, en fracciones de la pantalla [x0, y0, x1, y1]. */
+export const PROJECT_CARDS = {
+  liberty: [0.05, 0.22, 0.485, 0.96],
+  prensa: [0.515, 0.22, 0.95, 0.96],
+} as const;
+const PROJECT_URLS = { liberty: "liberty.alonsovine.com", prensa: "prensa.alonsovine.com" } as const;
 
-const CARD_GRADIENTS = [
-  [AMBER, MAGENTA],
-  [ICE, VIOLET],
-  [MAGENTA, VIOLET],
-  [MINT, ICE],
-];
-
+/** Monitor lateral: Liberty y Prensa en dos ventanas de navegador. */
 export const drawProjects =
   (t: DeskCopy): Draw =>
   (ctx, w, h, f) => {
     ctx.fillStyle = vgrad(ctx, h, ["#171009", "#0b0806"]);
     ctx.fillRect(0, 0, w, h);
-    glow(ctx, w * 0.2, h * 0.1, w * 0.5, AMBER, 0.12);
-    text(ctx, "// 003", w * 0.06, h * 0.1, mono(f, 16), "#8a7560", { spacing: 4 });
-    text(ctx, t.screens.projects.toUpperCase(), w * 0.06, h * 0.22, display(f, 66, 900), AMBER, { glow: 18, spacing: 3 });
-    text(ctx, t.screens.projectsDetail, w * 0.06, h * 0.29, mono(f, 17), "#d9c2a5", { spacing: 3 });
-    const names = [...t.screens.projectNames, "", ""];
-    CARD_GRADIENTS.forEach(([a, b], i) => {
-      const x = w * (0.06 + (i % 2) * 0.45);
-      const y = h * (0.36 + Math.floor(i / 2) * 0.31);
-      const cw = w * 0.42;
-      const ch = h * 0.27;
+    glow(ctx, w * 0.2, h * 0.05, w * 0.5, AMBER, 0.12);
+    text(ctx, t.screens.projects.toUpperCase(), w * 0.05, h * 0.15, display(f, 50, 900), AMBER, { glow: 16, spacing: 3 });
+    text(ctx, t.screens.projectsDetail, w * 0.95, h * 0.15, mono(f, 16), "#d9c2a5", { spacing: 3, align: "right" });
+    (Object.keys(PROJECT_CARDS) as (keyof typeof PROJECT_CARDS)[]).forEach((id) => {
+      const [x0, y0, x1] = PROJECT_CARDS[id];
+      const x = w * x0;
+      const y = h * y0;
+      const cw = w * (x1 - x0);
+      const bar = 26;
+      const ih = cw * (500 / 800);
       ctx.save();
-      rrect(ctx, x, y, cw, ch, 14);
+      rrect(ctx, x, y, cw, bar + ih, 10);
       ctx.clip();
-      ctx.fillStyle = "#1d1610";
-      ctx.fillRect(x, y, cw, ch);
-      const g = ctx.createLinearGradient(x, y, x + cw, y + ch * 0.7);
-      g.addColorStop(0, a);
-      g.addColorStop(1, b);
-      ctx.fillStyle = g;
-      ctx.globalAlpha = 0.9;
-      ctx.fillRect(x, y, cw, ch * 0.64);
-      ctx.globalAlpha = 1;
-      // Mini «captura»: bloques que sugieren una web
-      ctx.fillStyle = "rgba(10,8,6,0.35)";
-      rrect(ctx, x + 16, y + 16, cw * 0.5, 12, 6);
-      ctx.fill();
-      rrect(ctx, x + 16, y + 38, cw * 0.32, 8, 4);
-      ctx.fill();
+      browserBar(ctx, f, x, y, cw, bar, PROJECT_URLS[id]);
+      drawShot(ctx, id, x, y + bar, cw, ih);
       ctx.restore();
-      if (names[i]) text(ctx, names[i], x + 4, y + ch * 0.83, display(f, 26, 800), "#f5e8d8", { spacing: 1 });
-      else {
-        ctx.fillStyle = "#3b2f24";
-        rrect(ctx, x + 4, y + ch * 0.74, cw * 0.4, 14, 6);
-        ctx.fill();
-      }
-      ctx.fillStyle = "#4a3c2e";
-      rrect(ctx, x + 4, y + ch * 0.92, cw * 0.6, 8, 4);
-      ctx.fill();
+      ctx.strokeStyle = "rgba(255,220,180,0.18)";
+      ctx.lineWidth = 2;
+      rrect(ctx, x, y, cw, bar + ih, 10);
+      ctx.stroke();
+      const name = t.screens.projectNames[id === "liberty" ? 1 : 0];
+      text(ctx, name, x + 2, y + bar + ih + 44, display(f, 30, 800), "#f5e8d8", { spacing: 1 });
+      text(ctx, `${t.screens.open} ↗`, x + cw - 2, y + bar + ih + 42, mono(f, 16, 500), AMBER, { align: "right", spacing: 2 });
     });
   };
 

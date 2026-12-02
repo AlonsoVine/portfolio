@@ -16,6 +16,7 @@ import {
 } from "three";
 import { AMBER, GRADIENT, hdr, ICE, MAGENTA, MINT, VIOLET } from "./palette";
 import { drawLegends, drawSoftDot, drawStrip, type DeskCopy } from "./screens";
+import { typeCode } from "./editor";
 import { useHoverable } from "./interact";
 import { click } from "./sfx";
 import { RoundedBox } from "./primitives";
@@ -207,6 +208,7 @@ export function Keyboard({ t, position, rotation, reduceMotion }: Placed & { t: 
     const p = keysRef.current?.worldToLocal(e.point.clone());
     if (!p) return;
     ripple.current = { x: (p.x + width / 2) / U, z: (p.z + depth / 2 - U / 2) / U, at: performance.now() / 1000 };
+    typeCode();
   });
 
   return (
