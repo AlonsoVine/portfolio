@@ -11,6 +11,7 @@ import { flip, startAmbient, ticks } from "./sfx";
 import { ICE } from "./palette";
 import { RoundedBox } from "./primitives";
 import { BOOKS, type BookSpec, CAL_PAGES, canvasTexture, drawCalendar, drawClockFace, drawRug, drawSoftDot, drawSpines, SPINE_ATLAS, SPINE_RECTS, SPINE_WHITE, type DeskCopy } from "./screens";
+import { off } from "./diag";
 import { useCanvasTexture } from "./useCanvasTexture";
 
 type Vec3 = [number, number, number];
@@ -21,7 +22,7 @@ export function Rug() {
   return (
     <mesh position={[0.05, -0.7495, 0.12]} rotation={[-Math.PI / 2, 0, 0.03]} receiveShadow>
       <planeGeometry args={[1.85, 1.12]} />
-      <meshStandardMaterial map={map} bumpMap={map} bumpScale={0.6} color="#b3a6a2" roughness={1} alphaTest={0.4} />
+      <meshStandardMaterial map={map} bumpMap={off("relieve") ? null : map} bumpScale={0.6} color="#b3a6a2" roughness={1} alphaTest={0.4} />
     </mesh>
   );
 }

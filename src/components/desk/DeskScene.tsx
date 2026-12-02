@@ -20,6 +20,7 @@ import { Headphones, MapFrame, Rug, Shelf, WallCalendar, WallClock } from "./Dec
 import { showHover } from "./interact";
 import { Desk, Leds, WALL_Z } from "./Room";
 import { Window } from "./Window";
+import { off } from "./diag";
 
 // Las pantallas iluminan la mesa con luces de área; sus tablas se cargan una sola vez
 RectAreaLightUniformsLib.init();
@@ -47,7 +48,7 @@ export default function DeskScene({ t, lang, reduceMotion, onReady }: Props) {
       className="desk-canvas"
       // Sombras de varianza: se ven igual de suaves que PCF y, como no muestrean en bucle, los shaders
       // compilan en la mitad de tiempo (en Windows la compilación pasa por Direct3D y es lo que más tarda)
-      shadows="variance"
+      shadows={off("sombras") ? false : "variance"}
       flat
       // El modo bajo va en la propia prop: si se cambiara con setDpr, el siguiente render del Canvas lo pisaría
       dpr={low ? 1 : [1, 1.25]}
@@ -99,7 +100,7 @@ export default function DeskScene({ t, lang, reduceMotion, onReady }: Props) {
       </group>
       <Mouse t={t} position={[0.27, 0, 0.13]} rotation={[0, -0.12, 0]} />
       <Plants t={t} reduceMotion={reduceMotion} />
-      <Rug />
+      {!off("alfombra") && <Rug />}
       {/* Pared del fondo: la balda equilibra el portátil; reloj y calendario, el monitor lateral */}
       <Shelf t={t} position={[-0.6, 0.76, WALL_Z]} />
       <WallClock t={t} position={[0.6, 0.8, WALL_Z]} />
@@ -121,10 +122,11 @@ export default function DeskScene({ t, lang, reduceMotion, onReady }: Props) {
         onLow={() => setLow(true)}
       />
 
+      {!off("post") && (
       <EffectComposer multisampling={0} enableNormalPass={false}>
         {/* Oclusión ambiental: asienta los objetos sobre la mesa y oscurece los rincones */}
-        <>{!low && <N8AO ref={opaqueAO} halfRes aoRadius={0.08} distanceFalloff={0.8} intensity={2} color="#000000" quality="performance" />}</>
-        <Bloom mipmapBlur levels={5} intensity={0.24} luminanceThreshold={0.95} luminanceSmoothing={0.2} radius={0.75} />
+        <>{!low && !off("ao") && <N8AO ref={opaqueAO} halfRes aoRadius={0.08} distanceFalloff={0.8} intensity={2} color="#000000" quality="performance" />}</>
+        <>{!off("bloom") && <Bloom mipmapBlur levels={5} intensity={0.24} luminanceThreshold={0.95} luminanceSmoothing={0.2} radius={0.75} />}</>
         {/* El neón tal cual sale del render satura más que cualquier foto: se le quita un punto */}
         <HueSaturation saturation={-0.1} />
         <ToneMapping mode={ToneMappingMode.NEUTRAL} />
@@ -133,6 +135,7 @@ export default function DeskScene({ t, lang, reduceMotion, onReady }: Props) {
         <SMAA />
         <Noise premultiply blendFunction={BlendFunction.SOFT_LIGHT} opacity={0.03} />
       </EffectComposer>
+      )}
     </Canvas>
   );
 }
