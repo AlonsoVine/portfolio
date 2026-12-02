@@ -4,6 +4,7 @@ export const es = {
   meta: {
     title: "Escritorio 3D — Alonso Viñé",
     description: "El escritorio de Alonso Viñé en 3D: toca la guitarra, acaricia al gato y abre sus proyectos desde las pantallas.",
+    ogAlt: "Escritorio 3D de noche con un rótulo de neón «Alonso Viñé», una pantalla ultrawide con código y el portfolio, un portátil con Space Invaders, el monitor de proyectos y un móvil con LinkedIn, GitHub y correo",
   },
   desk: {
     firstName: "Alonso",
@@ -71,6 +72,7 @@ export const en: Dictionary = {
   meta: {
     title: "3D Desk — Alonso Viñé",
     description: "Alonso Viñé's desk in 3D: strum the guitar, pet the cat and open his projects from the screens.",
+    ogAlt: "A 3D desk at night with an «Alonso Viñé» neon sign, an ultrawide screen with code and the portfolio, a laptop running Space Invaders, the projects monitor and a phone with LinkedIn, GitHub and email",
   },
   desk: {
     firstName: "Alonso",
