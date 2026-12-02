@@ -150,6 +150,8 @@ export function Keyboard({ t, position, rotation, reduceMotion }: Placed & { t: 
       if (i === undefined || i < 0) return;
       held.current.add(i);
       heat.current[i] = 1;
+      // Teclear de verdad también escribe en el editor de la ultrawide, unas letras por pulsación
+      if (!e.ctrlKey && !e.metaKey && !e.altKey) typeCode(3 + Math.floor(Math.random() * 3));
     };
     const up = (e: KeyboardEvent) => {
       const i = CODE_TO_KEY[e.code];

@@ -64,13 +64,16 @@ function tick() {
   raf = shown < target ? requestAnimationFrame(tick) : 0;
 }
 
-/** Una pulsación: escribe hasta el final de la palabra siguiente, unas 15-25 letras. */
-export function typeCode() {
+/**
+ * Una pulsación: un clic escribe hasta el final de la palabra siguiente (unas 15-25 letras); una tecla de
+ * verdad, solo `chars` letras, para que teclear deprisa se note como escribir.
+ */
+export function typeCode(chars?: number) {
   if (shown >= CODE.length) {
     target = shown = 0;
   }
-  let next = Math.min(CODE.length, target + 15 + Math.floor(Math.random() * 10));
-  while (next < CODE.length && /\w/.test(CODE[next])) next += 1;
+  let next = Math.min(CODE.length, target + (chars ?? 15 + Math.floor(Math.random() * 10)));
+  if (!chars) while (next < CODE.length && /\w/.test(CODE[next])) next += 1;
   target = next;
   if (!raf) raf = requestAnimationFrame(tick);
 }

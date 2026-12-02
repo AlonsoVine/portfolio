@@ -106,7 +106,7 @@ function CurvedPanel({ from, to, map, ...events }: { from: number; to: number; m
 export function Ultrawide({ t, position }: { t: DeskCopy } & Placed) {
   const code = useCanvasTexture(683, 870, drawCode, { repaintOn: subscribeTyped });
   const web = useCanvasTexture(1365, 870, drawWebPortfolio, { repaintOn: portfolioReady });
-  const typing = useHoverable(t.interact.keys, typeCode);
+  const typing = useHoverable(t.interact.keys, () => typeCode());
   const portfolio = useHoverable(t.interact.portfolio, () => openTab("https://alonsovine.com/"));
   const theta = UW.w / UW.r;
   const shell = useMemo(() => arcPanel(UW.r, 0.02, theta + 0.022, UW.h + 0.016), [theta]);
